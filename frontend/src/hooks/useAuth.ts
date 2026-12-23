@@ -55,6 +55,7 @@ export function useAuth() {
     async login(email: string, password: string) {
       const session = await loginRequest({ email, password });
       save(session.access_token, session.user);
+      return session.user;
     },
     async register(name: string, email: string, password: string) {
       const session = await registerRequest({ name, email, password });

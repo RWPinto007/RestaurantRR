@@ -15,13 +15,25 @@ export default function Login() {
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
+  const enterKitchen = async () => {
+    setSubmitting(true);
+    setError('');
+    try {
+      await login('kitchen@tiowaldner.com', 'kitchen123');
+      router.push('/kitchen');
+    } catch (err) {
+      setError(apiError(err));
+      setSubmitting(false);
+    }
+  };
+
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
     setSubmitting(true);
     setError('');
     try {
-      await login(email, password);
-      router.push('/menu');
+      const user = await login(email, password);
+      router.push(user.role === 'admin' ? '/kitchen' : '/menu');
     } catch (err) {
       setError(apiError(err));
       setSubmitting(false);
@@ -53,6 +65,14 @@ export default function Login() {
         <Link href="/menu" className="block rounded-xl border border-white/15 py-3 text-center text-sm">
           Visitante
         </Link>
+        <button
+          type="button"
+          disabled={submitting}
+          onClick={() => void enterKitchen()}
+          className="w-full rounded-xl border border-[#e6c15a] py-3 text-sm font-semibold text-[#e6c15a] disabled:opacity-60"
+        >
+          Entrar na cozinha
+        </button>
         <button
           type="submit"
           disabled={submitting}

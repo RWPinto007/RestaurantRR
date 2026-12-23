@@ -84,8 +84,10 @@ export default function Kitchen() {
                 <p className="font-bold">{formatMoney(order.totalPrice)}</p>
               </div>
               <ul className="mt-3 text-sm text-stone-700">
-                {order.items.map((item) => (
-                  <li key={item.slug}>{item.quantity} × {item.name}</li>
+                {order.items.map((item, index) => (
+                  <li key={`${item.slug}-${item.spice ?? 'plain'}-${index}`}>
+                    {item.quantity} × {item.name}{item.spice ? ` · ${item.spice}` : ''}
+                  </li>
                 ))}
               </ul>
               {order.orderType === 'delivery' && (
