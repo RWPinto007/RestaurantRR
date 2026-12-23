@@ -56,7 +56,7 @@ export class OrdersService {
       deliveryFee: totals.deliveryFee,
       totalPrice: totals.total,
       paymentMethod: dto.paymentMethod,
-      paymentStatus: 'due_on_receipt',
+      paymentStatus: dto.paymentMethod === 'mbway' || dto.paymentMethod === 'multibanco' ? 'pending' : 'due_on_receipt',
       status: OrderStatus.RECEIVED,
     });
 

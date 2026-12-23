@@ -74,6 +74,6 @@ export class CreateOrderDto {
   @MaxLength(280)
   instructions?: string;
 
-  @IsIn(['cash', 'card', 'biometric'])
-  paymentMethod: 'cash' | 'card' | 'biometric';
+  @IsIn(['mbway', 'multibanco', 'card', 'cash', 'biometric'])
+  paymentMethod: 'mbway' | 'multibanco' | 'card' | 'cash' | 'biometric';
 }

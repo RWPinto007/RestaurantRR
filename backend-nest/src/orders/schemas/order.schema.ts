@@ -71,11 +71,11 @@ export class Order {
   @Prop({ required: true })
   totalPrice: number;
 
-  @Prop({ required: true, enum: ['cash', 'card', 'biometric'] })
-  paymentMethod: 'cash' | 'card' | 'biometric';
+  @Prop({ required: true, enum: ['mbway', 'multibanco', 'card', 'cash', 'biometric'] })
+  paymentMethod: 'mbway' | 'multibanco' | 'card' | 'cash' | 'biometric';
 
-  @Prop({ default: 'due_on_receipt' })
-  paymentStatus: 'due_on_receipt';
+  @Prop({ default: 'due_on_receipt', enum: ['pending', 'due_on_receipt'] })
+  paymentStatus: 'pending' | 'due_on_receipt';
 
   @Prop({ default: OrderStatus.RECEIVED, enum: OrderStatus })
   status: OrderStatus;

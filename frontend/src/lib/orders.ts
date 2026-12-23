@@ -26,7 +26,7 @@ export interface TrackedOrder {
   tax: number;
   deliveryFee: number;
   totalPrice: number;
-  paymentMethod: 'cash' | 'card' | 'biometric';
+  paymentMethod: 'mbway' | 'multibanco' | 'card' | 'cash' | 'biometric';
   paymentStatus: string;
   address: string;
   city: string;

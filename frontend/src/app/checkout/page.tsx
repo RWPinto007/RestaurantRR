@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import BrandMark from '../../components/BrandMark';
 import { useAuth } from '../../hooks/useAuth';
 import { useCart } from '../../hooks/useCart';
-import { formatMoney, quote, type OrderType } from '../../lib/pricing';
+import { formatMoney, PAYMENT_METHODS, quote, type OrderType, type PaymentMethod } from '../../lib/pricing';
 import { apiError } from '../../services/api';
 import { placeOrder } from '../../services/orderService';
 
@@ -19,6 +19,7 @@ function PaymentScreen({ name, email }: { name: string; email: string }) {
   const router = useRouter();
   const { cart, subtotal, clear } = useCart();
   const [orderType, setOrderType] = useState<OrderType>('delivery');
+  const [paymentMethod, setPaymentMethod] = useState<Exclude<PaymentMethod, 'biometric'>>('mbway');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [form, setForm] = useState({
@@ -43,7 +44,7 @@ function PaymentScreen({ name, email }: { name: string; email: string }) {
       const order = await placeOrder({
         items: cart.map((line) => ({ slug: line.slug, quantity: line.quantity, spice: line.spice })),
         orderType,
-        paymentMethod: 'biometric',
+        paymentMethod,
         customerName: form.customerName,
         email: form.email,
         phone: form.phone,
@@ -52,7 +53,7 @@ function PaymentScreen({ name, email }: { name: string; email: string }) {
         zipCode: form.zipCode,
       });
       clear();
-      router.push(`/pedido/sucesso?order=${order.orderNumber}`);
+      router.push(`/pedido/sucesso?order=${order.orderNumber}&method=${paymentMethod}`);
     } catch (err) {
       setError(apiError(err));
       setSubmitting(false);
@@ -73,11 +74,23 @@ function PaymentScreen({ name, email }: { name: string; email: string }) {
     <form onSubmit={handleSubmit} className="flex min-h-screen flex-col px-8 py-10">
       <BrandMark />
       <h1 className="mt-8 text-center font-display text-3xl">Método de pagamento</h1>
-      <p className="mt-2 text-center text-sm text-neutral-400">
-        A confirmação fica registada na encomenda. Não guardamos impressão digital nem número de cartão.
-      </p>
-      <div className="mx-auto mt-6 flex h-36 w-36 items-center justify-center rounded-3xl bg-[#141414]">
-        <Fingerprint />
+      <div className="mt-6 space-y-2" role="radiogroup" aria-label="Método de pagamento">
+        {PAYMENT_METHODS.map((method) => {
+          const selected = paymentMethod === method.id;
+          return (
+            <button
+              key={method.id}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              onClick={() => setPaymentMethod(method.id)}
+              className={`w-full rounded-2xl px-4 py-3 text-left ${selected ? 'bg-[#e6c15a] text-black' : 'bg-[#171717]'}`}
+            >
+              <span className="block text-sm font-semibold">{method.label}</span>
+              {selected && <span className="mt-1 block text-xs leading-relaxed">{method.hint}</span>}
+            </button>
+          );
+        })}
       </div>
       <div className="mt-6 flex justify-center gap-2 text-xs">
         {(['delivery', 'pickup'] as OrderType[]).map((type) => (
@@ -106,20 +119,8 @@ function PaymentScreen({ name, email }: { name: string; email: string }) {
       <p className="mt-4 text-center text-sm text-neutral-300">Total {formatMoney(totals.total)}</p>
       {error && <p className="mt-3 text-center text-sm text-red-400">{error}</p>}
       <button type="submit" disabled={submitting} className="mt-6 w-full rounded-xl border border-white/20 py-3 text-sm disabled:opacity-60">
-        {submitting ? 'A confirmar…' : 'Confirmar impressão biométrica'}
+        {submitting ? 'A confirmar…' : 'Confirmar encomenda'}
       </button>
     </form>
-  );
-}
-
-function Fingerprint() {
-  return (
-    <svg width="72" height="72" viewBox="0 0 72 72" fill="none" aria-hidden="true">
-      <path d="M36 14c-8 0-14 6-14 16" stroke="#1ec2c2" strokeWidth="2" strokeLinecap="round" />
-      <path d="M28 18c6-4 14-4 20 2 6 6 6 16 2 24" stroke="#1ec2c2" strokeWidth="2" strokeLinecap="round" />
-      <path d="M22 28c2-8 8-14 16-14 10 0 18 8 18 20 0 8-2 16-8 22" stroke="#1ec2c2" strokeWidth="2" strokeLinecap="round" />
-      <path d="M30 30c2-4 6-6 10-4 4 2 6 8 4 14-2 6-2 10 0 16" stroke="#1ec2c2" strokeWidth="2" strokeLinecap="round" />
-      <path d="M36 28v18" stroke="#1ec2c2" strokeWidth="2" strokeLinecap="round" />
-    </svg>
   );
 }

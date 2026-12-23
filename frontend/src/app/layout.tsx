@@ -31,7 +31,10 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="pt">
-      <body className={`${display.variable} ${body.variable} ${serif.variable} antialiased`}>
+      <body
+        className={`${display.variable} ${body.variable} ${serif.variable} antialiased`}
+        suppressHydrationWarning
+      >
         <SiteShell>{children}</SiteShell>
       </body>
     </html>

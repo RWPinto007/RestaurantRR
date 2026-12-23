@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../../hooks/useAuth';
 import { STATUS_LABEL, nextStatus, type TrackedOrder } from '../../lib/orders';
-import { formatMoney } from '../../lib/pricing';
+import { formatMoney, paymentLabel } from '../../lib/pricing';
 import { apiError } from '../../services/api';
 import { listOrders, updateOrderStatus } from '../../services/orderService';
 
@@ -79,6 +79,7 @@ export default function Kitchen() {
                     {order.customerName} · {order.phone} · {order.orderType}
                   </p>
                   <p className="mt-1 text-sm font-semibold text-[#9f1239]">{STATUS_LABEL[order.status]}</p>
+                  <p className="text-sm text-stone-600">Pagamento: {paymentLabel(order.paymentMethod)}</p>
                 </div>
                 <p className="font-bold">{formatMoney(order.totalPrice)}</p>
               </div>

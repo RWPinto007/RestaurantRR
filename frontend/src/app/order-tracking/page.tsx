@@ -3,7 +3,7 @@
 import { FormEvent, Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { STATUS_LABEL, statusSteps, type TrackedOrder } from '../../lib/orders';
-import { formatMoney } from '../../lib/pricing';
+import { formatMoney, paymentLabel } from '../../lib/pricing';
 import { apiError } from '../../services/api';
 import { trackOrder } from '../../services/orderService';
 
@@ -73,7 +73,10 @@ function Tracker() {
               <h2 className="font-display text-2xl">{order.orderNumber}</h2>
               <p className="text-sm text-neutral-400">{order.customerName}</p>
             </div>
-            <p className="text-[#e6c15a]">{formatMoney(order.totalPrice)}</p>
+            <div className="text-right">
+              <p className="text-[#e6c15a]">{formatMoney(order.totalPrice)}</p>
+              <p className="text-xs text-neutral-400">{paymentLabel(order.paymentMethod)}</p>
+            </div>
           </div>
           <ul className="mt-4 space-y-1 text-sm text-neutral-300">
             {order.items.map((item) => (
