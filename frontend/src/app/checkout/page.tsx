@@ -1,268 +1,337 @@
 'use client';
 
-import { useState } from 'react';
-import type { ChangeEvent, FormEvent } from 'react';
-import Link from 'next/link';
+import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { useAuth } from '../../hooks/useAuth';
+import { useCart } from '../../hooks/useCart';
+import { api, entityId } from '../../lib/api';
+import { tokenizeCard } from '../../lib/card';
+import { cartTotals, formatMoney } from '../../lib/money';
+import type { Order, PaymentMethod } from '../../lib/types';
 
-export default function Checkout() {
-    const [deliveryInfo, setDeliveryInfo] = useState({
-        name: '',
-        email: '',
-        phone: '',
-        address: '',
-        city: '',
-        zipCode: '',
-        instructions: '',
+export default function CheckoutPage() {
+  const router = useRouter();
+  const { user } = useAuth();
+  const { cart, clearCart } = useCart();
+  const [orderType, setOrderType] = useState<'delivery' | 'pickup'>('delivery');
+  const [promoCode, setPromoCode] = useState('');
+  const [methods, setMethods] = useState<PaymentMethod[]>([]);
+  const [method, setMethod] = useState('card');
+  const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [contact, setContact] = useState({
+    name: '',
+    email: '',
+    phone: '',
+    address: '',
+    city: '',
+    zipCode: '',
+    instructions: '',
+  });
+  const [card, setCard] = useState({
+    cardNumber: '4242424242424242',
+    expiryDate: '12/30',
+    cvv: '123',
+    holderName: '',
+  });
+  const [walletPhone, setWalletPhone] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    api<PaymentMethod[]>('/payments/methods')
+      .then((data) => {
+        if (active) setMethods(data);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!user) return;
+    queueMicrotask(() => {
+      setContact((prev) => ({
+        ...prev,
+        name: prev.name || user.name,
+        email: prev.email || user.email,
+        phone: prev.phone || user.phone || '',
+        address: prev.address || user.defaultAddress?.address || '',
+        city: prev.city || user.defaultAddress?.city || '',
+        zipCode: prev.zipCode || user.defaultAddress?.zipCode || '',
+      }));
+      setCard((prev) => ({ ...prev, holderName: prev.holderName || user.name }));
     });
+  }, [user]);
 
-    const [paymentInfo, setPaymentInfo] = useState({
-        cardNumber: '',
-        expiryDate: '',
-        cvv: '',
-        nameOnCard: '',
-    });
+  const totals = useMemo(
+    () => cartTotals(cart, orderType, promoCode),
+    [cart, orderType, promoCode],
+  );
 
-    const [orderType, setOrderType] = useState<'delivery' | 'pickup'>('delivery');
+  const availableMethods = methods.filter((entry) => {
+    if (orderType === 'delivery') return entry.id !== 'pay_at_pickup';
+    return entry.id !== 'cash_on_delivery';
+  });
 
-    const handleDeliveryChange = (
-        e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
-    ) => {
-        const { name, value } = e.target;
-        setDeliveryInfo(prev => ({
-            ...prev,
-            [name]: value,
-        }));
-    };
+  const onSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (cart.length === 0) {
+      setError('Your cart is empty');
+      return;
+    }
+    setSubmitting(true);
+    setError('');
+    try {
+      const order = await api<Order>('/orders', {
+        method: 'POST',
+        body: JSON.stringify({
+          items: cart.map((item) => ({ menuItemId: item.id, quantity: item.quantity })),
+          orderType,
+          customerEmail: contact.email,
+          promoCode: promoCode || undefined,
+          notes: contact.instructions,
+          deliveryInfo: {
+            name: contact.name,
+            phone: contact.phone,
+            address: orderType === 'delivery' ? contact.address : undefined,
+            city: orderType === 'delivery' ? contact.city : undefined,
+            zipCode: orderType === 'delivery' ? contact.zipCode : undefined,
+            instructions: contact.instructions,
+          },
+        }),
+      });
 
-    const handlePaymentChange = (e: ChangeEvent<HTMLInputElement>) => {
-        const { name, value } = e.target;
-        setPaymentInfo(prev => ({
-            ...prev,
-            [name]: value,
-        }));
-    };
+      const paymentBody: Record<string, unknown> = {
+        orderId: entityId(order),
+        method,
+        customerEmail: contact.email,
+      };
 
-    const handleSubmit = (e: FormEvent) => {
-        e.preventDefault();
-        alert('Order placed successfully!');
-    };
+      if (method === 'card') {
+        paymentBody.card = tokenizeCard(card);
+      }
+      if (method === 'mbway') {
+        paymentBody.walletPhone = walletPhone;
+      }
 
-    const cartItems = [
-        { id: '1', name: 'Classic Cheeseburger', price: 9.99, quantity: 2 },
-        { id: '2', name: 'French Fries', price: 4.99, quantity: 1 },
-    ];
+      const payment = await api<{
+        payment: { id?: string; _id?: string };
+        requiresConfirmation: boolean;
+      }>('/payments', {
+        method: 'POST',
+        body: JSON.stringify(paymentBody),
+      });
 
-    const subtotal = cartItems.reduce(
-        (sum, item) => sum + item.price * item.quantity,
-        0
-    );
-    const tax = subtotal * 0.08;
-    const deliveryFee = orderType === 'delivery' ? 2.99 : 0;
-    const total = subtotal + tax + deliveryFee;
+      if (payment.requiresConfirmation) {
+        await api('/payments/confirm', {
+          method: 'POST',
+          body: JSON.stringify({
+            paymentId: entityId(payment.payment),
+            confirmationCode: method === 'mbway' ? '000000' : undefined,
+          }),
+        });
+      }
 
-    return (
-        <div className="min-h-screen bg-gray-50">
-            {/* Header */}
-            <header className="bg-white shadow-sm">
-                <div className="container mx-auto px-4 py-4 flex justify-between items-center">
-                    <h1 className="text-2xl font-bold text-red-600">
-                        Tio Waldner&apos;s Burger
-                    </h1>
-                    <nav className="space-x-4">
-                        <Link href="/" className="text-gray-600 hover:text-red-600">
-                            Home
-                        </Link>
-                        <Link href="/menu" className="text-gray-600 hover:text-red-600">
-                            Menu
-                        </Link>
-                        <Link href="/cart" className="text-gray-600 hover:text-red-600">
-                            Cart
-                        </Link>
-                        <Link href="/checkout" className="text-red-600 font-semibold">
-                            Checkout
-                        </Link>
-                    </nav>
-                </div>
-            </header>
+      clearCart();
+      router.push(`/order-confirmation/${order.orderNumber}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Checkout failed');
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
-            {/* Checkout Content */}
-            <main className="container mx-auto px-4 py-8">
-                <h1 className="text-3xl font-bold mb-8">Checkout</h1>
+  return (
+    <main className="mx-auto max-w-6xl px-4 py-8">
+      <h1 className="text-3xl font-bold">Checkout</h1>
+      {!user && (
+        <p className="mt-3 text-sm text-gray-600">
+          Checking out as a guest.{' '}
+          <a href="/login?next=/checkout" className="font-semibold text-red-600">
+            Sign in
+          </a>{' '}
+          to save this order to your account.
+        </p>
+      )}
+      <form onSubmit={onSubmit} className="mt-8 grid gap-6 lg:grid-cols-2">
+        <section className="space-y-6">
+          <div className="rounded-2xl bg-white p-6 shadow-sm">
+            <h2 className="text-lg font-semibold">Order type</h2>
+            <div className="mt-3 flex gap-4">
+              {(['delivery', 'pickup'] as const).map((type) => (
+                <label key={type} className="flex items-center gap-2 capitalize">
+                  <input
+                    type="radio"
+                    checked={orderType === type}
+                    onChange={() => {
+                      setOrderType(type);
+                      setMethod(type === 'pickup' ? 'pay_at_pickup' : 'card');
+                    }}
+                  />
+                  {type}
+                </label>
+              ))}
+            </div>
+          </div>
 
-                <form onSubmit={handleSubmit} className="grid lg:grid-cols-2 gap-8">
-                    {/* Left Column */}
-                    <section className="space-y-6">
-                        {/* Order Type */}
-                        <div className="bg-white rounded-lg shadow-sm p-6">
-                            <h2 className="text-xl font-semibold mb-4">Order Type</h2>
-                            <label className="flex items-center gap-2">
-                                <input
-                                    type="radio"
-                                    value="delivery"
-                                    checked={orderType === 'delivery'}
-                                    onChange={() => setOrderType('delivery')}
-                                />
-                                Delivery
-                            </label>
-                            <label className="flex items-center gap-2 mt-2">
-                                <input
-                                    type="radio"
-                                    value="pickup"
-                                    checked={orderType === 'pickup'}
-                                    onChange={() => setOrderType('pickup')}
-                                />
-                                Pickup
-                            </label>
-                        </div>
+          <div className="rounded-2xl bg-white p-6 shadow-sm">
+            <h2 className="text-lg font-semibold">Contact</h2>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              {[
+                ['name', 'Full name'],
+                ['email', 'Email'],
+                ['phone', 'Phone'],
+                ...(orderType === 'delivery'
+                  ? [
+                      ['address', 'Address'],
+                      ['city', 'City'],
+                      ['zipCode', 'ZIP'],
+                    ]
+                  : []),
+              ].map(([key, label]) => (
+                <label key={key} className="text-sm font-medium">
+                  {label}
+                  <input
+                    value={contact[key as keyof typeof contact]}
+                    onChange={(event) =>
+                      setContact((prev) => ({ ...prev, [key]: event.target.value }))
+                    }
+                    className="mt-1 w-full rounded-xl border border-gray-200 px-3 py-2"
+                    required
+                  />
+                </label>
+              ))}
+            </div>
+            <label className="mt-3 block text-sm font-medium">
+              Instructions
+              <textarea
+                value={contact.instructions}
+                onChange={(event) =>
+                  setContact((prev) => ({ ...prev, instructions: event.target.value }))
+                }
+                className="mt-1 w-full rounded-xl border border-gray-200 px-3 py-2"
+                rows={3}
+              />
+            </label>
+          </div>
 
-                        {/* Delivery Info */}
-                        {orderType === 'delivery' && (
-                            <div className="bg-white rounded-lg shadow-sm p-6">
-                                <h2 className="text-xl font-semibold mb-4">
-                                    Delivery Information
-                                </h2>
-                                <div className="grid md:grid-cols-2 gap-4">
-                                    {[
-                                        { label: 'Full Name', name: 'name', type: 'text' },
-                                        { label: 'Email', name: 'email', type: 'email' },
-                                        { label: 'Phone', name: 'phone', type: 'tel' },
-                                        { label: 'City', name: 'city', type: 'text' },
-                                        { label: 'ZIP Code', name: 'zipCode', type: 'text' },
-                                    ].map(field => (
-                                        <div key={field.name}>
-                                            <label className="block text-sm font-medium mb-1">
-                                                {field.label}
-                                            </label>
-                                            <input
-                                                type={field.type}
-                                                name={field.name}
-                                                value={(deliveryInfo as any)[field.name]}
-                                                onChange={handleDeliveryChange}
-                                                required
-                                                className="w-full border px-3 py-2 rounded-md"
-                                            />
-                                        </div>
-                                    ))}
+          <div className="rounded-2xl bg-white p-6 shadow-sm">
+            <h2 className="text-lg font-semibold">Payment method</h2>
+            <div className="mt-4 space-y-2">
+              {availableMethods.map((entry) => (
+                <label
+                  key={entry.id}
+                  className={`block rounded-xl border p-3 ${
+                    method === entry.id ? 'border-red-500 bg-red-50' : 'border-gray-200'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    className="mr-2"
+                    checked={method === entry.id}
+                    onChange={() => setMethod(entry.id)}
+                  />
+                  <span className="font-semibold">{entry.label}</span>
+                  <p className="ml-6 text-sm text-gray-600">{entry.description}</p>
+                </label>
+              ))}
+            </div>
 
-                                    <div className="md:col-span-2">
-                                        <label className="block text-sm font-medium mb-1">
-                                            Address
-                                        </label>
-                                        <input
-                                            type="text"
-                                            name="address"
-                                            value={deliveryInfo.address}
-                                            onChange={handleDeliveryChange}
-                                            required
-                                            className="w-full border px-3 py-2 rounded-md"
-                                        />
-                                    </div>
+            {method === 'card' && (
+              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                <input
+                  className="rounded-xl border border-gray-200 px-3 py-2 sm:col-span-2"
+                  placeholder="Card number"
+                  value={card.cardNumber}
+                  onChange={(event) =>
+                    setCard((prev) => ({ ...prev, cardNumber: event.target.value }))
+                  }
+                  required
+                />
+                <input
+                  className="rounded-xl border border-gray-200 px-3 py-2"
+                  placeholder="MM/YY"
+                  value={card.expiryDate}
+                  onChange={(event) =>
+                    setCard((prev) => ({ ...prev, expiryDate: event.target.value }))
+                  }
+                  required
+                />
+                <input
+                  className="rounded-xl border border-gray-200 px-3 py-2"
+                  placeholder="CVV"
+                  value={card.cvv}
+                  onChange={(event) =>
+                    setCard((prev) => ({ ...prev, cvv: event.target.value }))
+                  }
+                  required
+                />
+                <input
+                  className="rounded-xl border border-gray-200 px-3 py-2 sm:col-span-2"
+                  placeholder="Name on card"
+                  value={card.holderName}
+                  onChange={(event) =>
+                    setCard((prev) => ({ ...prev, holderName: event.target.value }))
+                  }
+                  required
+                />
+                <p className="sm:col-span-2 text-xs text-gray-500">
+                  Card numbers are tokenized in the browser. Only brand, last 4 digits, and expiry are sent to the API. Demo card: 4242 4242 4242 4242.
+                </p>
+              </div>
+            )}
 
-                                    <div className="md:col-span-2">
-                                        <label className="block text-sm font-medium mb-1">
-                                            Delivery Instructions
-                                        </label>
-                                        <textarea
-                                            name="instructions"
-                                            value={deliveryInfo.instructions}
-                                            onChange={handleDeliveryChange}
-                                            rows={3}
-                                            className="w-full border px-3 py-2 rounded-md"
-                                        />
-                                    </div>
-                                </div>
-                            </div>
-                        )}
+            {method === 'mbway' && (
+              <input
+                className="mt-4 w-full rounded-xl border border-gray-200 px-3 py-2"
+                placeholder="MB Way phone number"
+                value={walletPhone}
+                onChange={(event) => setWalletPhone(event.target.value)}
+                required
+              />
+            )}
+          </div>
+        </section>
 
-                        {/* Payment */}
-                        <div className="bg-white rounded-lg shadow-sm p-6">
-                            <h2 className="text-xl font-semibold mb-4">Payment Information</h2>
-                            <div className="grid md:grid-cols-2 gap-4">
-                                <input
-                                    className="md:col-span-2 border px-3 py-2 rounded-md"
-                                    placeholder="Card Number"
-                                    name="cardNumber"
-                                    value={paymentInfo.cardNumber}
-                                    onChange={handlePaymentChange}
-                                    required
-                                />
-                                <input
-                                    className="border px-3 py-2 rounded-md"
-                                    placeholder="MM/YY"
-                                    name="expiryDate"
-                                    value={paymentInfo.expiryDate}
-                                    onChange={handlePaymentChange}
-                                    required
-                                />
-                                <input
-                                    className="border px-3 py-2 rounded-md"
-                                    placeholder="CVV"
-                                    name="cvv"
-                                    value={paymentInfo.cvv}
-                                    onChange={handlePaymentChange}
-                                    required
-                                />
-                                <input
-                                    className="md:col-span-2 border px-3 py-2 rounded-md"
-                                    placeholder="Name on Card"
-                                    name="nameOnCard"
-                                    value={paymentInfo.nameOnCard}
-                                    onChange={handlePaymentChange}
-                                    required
-                                />
-                            </div>
-                        </div>
-                    </section>
-
-                    {/* Order Summary */}
-                    <aside className="bg-white rounded-lg shadow-sm p-6 h-fit">
-                        <h2 className="text-xl font-semibold mb-4">Order Summary</h2>
-
-                        {cartItems.map(item => (
-                            <div key={item.id} className="flex justify-between mb-2">
-                                <span>
-                                    {item.name} × {item.quantity}
-                                </span>
-                                <span>${(item.price * item.quantity).toFixed(2)}</span>
-                            </div>
-                        ))}
-
-                        <hr className="my-4" />
-
-                        <div className="space-y-1">
-                            <div className="flex justify-between">
-                                <span>Subtotal</span>
-                                <span>${subtotal.toFixed(2)}</span>
-                            </div>
-                            <div className="flex justify-between">
-                                <span>Tax</span>
-                                <span>${tax.toFixed(2)}</span>
-                            </div>
-                            {orderType === 'delivery' && (
-                                <div className="flex justify-between">
-                                    <span>Delivery</span>
-                                    <span>${deliveryFee.toFixed(2)}</span>
-                                </div>
-                            )}
-                            <div className="flex justify-between font-bold text-lg mt-2">
-                                <span>Total</span>
-                                <span>${total.toFixed(2)}</span>
-                            </div>
-                        </div>
-
-                        <button
-                            type="submit"
-                            className="w-full mt-6 bg-red-600 text-white py-3 rounded-lg hover:bg-red-700"
-                        >
-                            Place Order
-                        </button>
-                    </aside>
-                </form>
-            </main>
-
-            <footer className="bg-gray-800 text-white py-6 text-center mt-16">
-                © 2025 Tio Waldner&apos;s Burger
-            </footer>
-        </div>
-    );
+        <aside className="h-fit rounded-2xl bg-white p-6 shadow-sm">
+          <h2 className="text-lg font-semibold">Order summary</h2>
+          <div className="mt-4 space-y-2">
+            {cart.map((item) => (
+              <div key={item.id} className="flex justify-between text-sm">
+                <span>
+                  {item.name} x {item.quantity}
+                </span>
+                <span>{formatMoney(item.price * item.quantity)}</span>
+              </div>
+            ))}
+          </div>
+          <label className="mt-4 block text-sm font-medium">
+            Promo code
+            <input
+              value={promoCode}
+              onChange={(event) => setPromoCode(event.target.value)}
+              placeholder="WELCOME10"
+              className="mt-1 w-full rounded-xl border border-gray-200 px-3 py-2"
+            />
+          </label>
+          <div className="mt-4 space-y-1 text-sm">
+            <div className="flex justify-between"><span>Subtotal</span><span>{formatMoney(totals.subtotal)}</span></div>
+            <div className="flex justify-between"><span>Discount</span><span>-{formatMoney(totals.discount)}</span></div>
+            <div className="flex justify-between"><span>Tax</span><span>{formatMoney(totals.tax)}</span></div>
+            <div className="flex justify-between"><span>Delivery</span><span>{formatMoney(totals.deliveryFee)}</span></div>
+            <div className="flex justify-between border-t pt-2 text-base font-bold"><span>Total</span><span>{formatMoney(totals.total)}</span></div>
+          </div>
+          {error && <p className="mt-4 text-sm text-red-600">{error}</p>}
+          <button
+            type="submit"
+            disabled={submitting}
+            className="mt-6 w-full rounded-full bg-red-600 py-3 font-semibold text-white disabled:opacity-60"
+          >
+            {submitting ? 'Placing order...' : `Pay ${formatMoney(totals.total)}`}
+          </button>
+        </aside>
+      </form>
+    </main>
+  );
 }

@@ -3,9 +3,17 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { OrdersController } from './orders.controller';
 import { OrdersService } from './orders.service';
 import { Order, OrderSchema } from './schemas/order.schema';
+import { MenuModule } from '../menu/menu.module';
+import { JwtAuthModule } from '../auth/jwt-auth.module';
+import { DeliveryModule } from '../delivery/delivery.module';
 
 @Module({
-  imports: [MongooseModule.forFeature([{ name: Order.name, schema: OrderSchema }])],
+  imports: [
+    MongooseModule.forFeature([{ name: Order.name, schema: OrderSchema }]),
+    MenuModule,
+    JwtAuthModule,
+    DeliveryModule,
+  ],
   controllers: [OrdersController],
   providers: [OrdersService],
   exports: [OrdersService],

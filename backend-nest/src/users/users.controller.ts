@@ -1,30 +1,31 @@
-import { Controller, Post, Body, Get, Param, UseGuards, Request } from '@nestjs/common';
+import { Body, Controller, Get, Patch, UseGuards } from '@nestjs/common';
 import { UsersService } from './users.service';
-import { CreateUserDto } from './dto/create-user.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { CurrentUser } from '../auth/current-user.decorator';
+import type { AuthUser } from '../auth/jwt-auth.guard';
+import { UpdateProfileDto } from './dto/update-profile.dto';
 
 @Controller('users')
 export class UsersController {
-  constructor(private usersService: UsersService) {}
-
-  @Post('register')
-  async register(@Body() dto: CreateUserDto) {
-    const user = await this.usersService.createUser(dto);
-    return { id: user.id, email: user.email, name: user.name };
-  }
+  constructor(private readonly usersService: UsersService) {}
 
   @UseGuards(JwtAuthGuard)
   @Get('me')
-  async me(@Request() req) {
-    const user = await this.usersService.findById(req.user.sub);
-    if (!user) return { message: 'User not found' };
-    return { id: user.id, email: user.email, name: user.name, role: user.role };
+  async me(@CurrentUser() authUser: AuthUser) {
+    const user = await this.usersService.findById(authUser.sub);
+    if (!user) {
+      return { message: 'User not found' };
+    }
+    return this.usersService.toPublic(user);
   }
 
-  @Get(':id')
-  async getById(@Param('id') id: string) {
-    const user = await this.usersService.findById(id);
-    if (!user) return { message: 'User not found' };
-    return { id: user.id, email: user.email, name: user.name, role: user.role };
+  @UseGuards(JwtAuthGuard)
+  @Patch('me')
+  async updateMe(
+    @CurrentUser() authUser: AuthUser,
+    @Body() dto: UpdateProfileDto,
+  ) {
+    const user = await this.usersService.updateProfile(authUser.sub, dto);
+    return this.usersService.toPublic(user);
   }
 }
