@@ -1,19 +1,12 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
+import { MenuModule } from '../menu/menu.module';
 import { OrdersController } from './orders.controller';
 import { OrdersService } from './orders.service';
 import { Order, OrderSchema } from './schemas/order.schema';
-import { MenuModule } from '../menu/menu.module';
-import { JwtAuthModule } from '../auth/jwt-auth.module';
-import { DeliveryModule } from '../delivery/delivery.module';
 
 @Module({
-  imports: [
-    MongooseModule.forFeature([{ name: Order.name, schema: OrderSchema }]),
-    MenuModule,
-    JwtAuthModule,
-    DeliveryModule,
-  ],
+  imports: [MongooseModule.forFeature([{ name: Order.name, schema: OrderSchema }]), MenuModule],
   controllers: [OrdersController],
   providers: [OrdersService],
   exports: [OrdersService],

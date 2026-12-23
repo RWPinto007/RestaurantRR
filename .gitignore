@@ -1,5 +1,9 @@
-node_modules
+node_modules/
+dist/
+.next/
+coverage/
 .env
-backend-nest/.env
-frontend/.env.local
-frontend/.env
+.env.local
+*.log
+backend-nest/dist/
+frontend/.next/

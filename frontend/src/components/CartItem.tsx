@@ -1,58 +1,34 @@
-import { formatMoney } from '../lib/money';
+'use client';
+
+import Image from 'next/image';
+import type { CartLine } from '../hooks/useCart';
+import { formatMoney } from '../lib/pricing';
 
 interface CartItemProps {
-  item: {
-    id: string;
-    name: string;
-    price: number;
-    quantity: number;
-  };
+  item: CartLine;
   onUpdateQuantity: (id: string, quantity: number) => void;
   onRemove: (id: string) => void;
 }
 
-export default function CartItem({
-  item,
-  onUpdateQuantity,
-  onRemove,
-}: CartItemProps) {
+export default function CartItem({ item, onUpdateQuantity, onRemove }: CartItemProps) {
   return (
-    <div className="border-b border-gray-100 px-4 py-4">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          <h3 className="font-semibold text-gray-800">{item.name}</h3>
-          <p className="text-sm text-gray-600">{formatMoney(item.price)} each</p>
-        </div>
-        <p className="shrink-0 font-semibold">
-          {formatMoney(item.price * item.quantity)}
+    <div className="flex items-center gap-3 border-b border-white/10 py-4">
+      <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-lg">
+        <Image src={item.image} alt="" fill className="object-cover" sizes="64px" />
+      </div>
+      <div className="min-w-0 flex-1">
+        <h3 className="font-semibold">{item.name}</h3>
+        <p className="text-xs text-neutral-400">
+          {formatMoney(item.price)}
+          {item.spice ? ` · ${item.spice}` : ''}
         </p>
       </div>
-      <div className="mt-3 flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => onUpdateQuantity(item.id, item.quantity - 1)}
-            className="h-8 w-8 rounded-full bg-gray-100"
-          >
-            -
-          </button>
-          <span className="w-6 text-center">{item.quantity}</span>
-          <button
-            type="button"
-            onClick={() => onUpdateQuantity(item.id, item.quantity + 1)}
-            className="h-8 w-8 rounded-full bg-gray-100"
-          >
-            +
-          </button>
-        </div>
-        <button
-          type="button"
-          onClick={() => onRemove(item.id)}
-          className="text-sm text-red-600"
-        >
-          Remove
-        </button>
+      <div className="flex items-center gap-2">
+        <button type="button" onClick={() => onUpdateQuantity(item.id, item.quantity - 1)} className="h-8 w-8 rounded-full bg-[#222]" aria-label={`Menos ${item.name}`}>−</button>
+        <span className="w-4 text-center">{item.quantity}</span>
+        <button type="button" onClick={() => onUpdateQuantity(item.id, item.quantity + 1)} className="h-8 w-8 rounded-full bg-[#222]" aria-label={`Mais ${item.name}`}>+</button>
       </div>
+      <button type="button" onClick={() => onRemove(item.id)} className="text-xs text-[#e6c15a]">Tirar</button>
     </div>
   );
 }

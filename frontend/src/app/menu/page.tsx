@@ -1,72 +1,59 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import MenuItem from '../../components/MenuItem';
-import { api } from '../../lib/api';
-import type { MenuItem as MenuItemType } from '../../lib/types';
+import { CATEGORIES, type MenuCategory } from '../../data/menu';
+import { useMenu } from '../../hooks/useMenu';
 
-const CATEGORIES = ['all', 'burgers', 'sides', 'drinks', 'desserts'] as const;
-
-export default function MenuPage() {
-  const [items, setItems] = useState<MenuItemType[]>([]);
-  const [category, setCategory] = useState<(typeof CATEGORIES)[number]>('all');
+export default function Menu() {
+  const { items } = useMenu();
+  const [active, setActive] = useState<MenuCategory>('burgers');
   const [query, setQuery] = useState('');
-  const [error, setError] = useState('');
 
-  useEffect(() => {
-    api<MenuItemType[]>('/menu')
-      .then(setItems)
-      .catch(() => setError('Could not load the menu. Start the API and try again.'));
-  }, []);
-
-  const filtered = useMemo(() => {
-    return items.filter((item) => {
-      const matchesCategory = category === 'all' || item.category === category;
-      const haystack = `${item.title} ${item.description || ''}`.toLowerCase();
-      return matchesCategory && haystack.includes(query.toLowerCase());
-    });
-  }, [items, category, query]);
+  const visible = useMemo(
+    () =>
+      items.filter((item) => {
+        const matchesCategory = item.category === active;
+        const matchesQuery = item.name.toLowerCase().includes(query.trim().toLowerCase());
+        return matchesCategory && matchesQuery;
+      }),
+    [items, active, query],
+  );
 
   return (
-    <main className="mx-auto max-w-6xl px-4 py-8">
-      <h1 className="text-3xl font-bold">Menu</h1>
-      <p className="mt-2 text-gray-600">Search, filter, and add items to your cart.</p>
-
-      <div className="mt-6 flex flex-col gap-3 sm:flex-row">
-        <input
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search burgers, sides, drinks..."
-          className="flex-1 rounded-xl border border-gray-200 bg-white px-4 py-3"
-        />
-      </div>
-
-      <div className="mt-4 flex gap-2 overflow-x-auto pb-2">
-        {CATEGORIES.map((entry) => (
+    <div className="px-5 pb-8 pt-8">
+      <p className="text-xs uppercase tracking-[0.25em] text-neutral-500">Tio Waldner&apos;s</p>
+      <h1 className="mt-2 font-display text-4xl leading-none">
+        Qual é o teu
+        <br />
+        burger favorito?
+      </h1>
+      <input
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        placeholder="Pesquisar"
+        className="field mt-6"
+      />
+      <div className="mt-5 flex justify-between gap-3">
+        {CATEGORIES.map((category) => (
           <button
-            key={entry}
+            key={category.id}
             type="button"
-            onClick={() => setCategory(entry)}
-            className={`rounded-full px-4 py-2 text-sm font-semibold capitalize ${
-              category === entry ? 'bg-red-600 text-white' : 'bg-white text-gray-700'
+            onClick={() => setActive(category.id)}
+            className={`flex-1 rounded-full py-2 text-xs font-semibold ${
+              active === category.id ? 'bg-[#e6c15a] text-black' : 'bg-[#171717] text-neutral-300'
             }`}
           >
-            {entry}
+            {category.label}
           </button>
         ))}
       </div>
-
-      {error && <p className="mt-6 text-red-600">{error}</p>}
-
-      {filtered.length === 0 && !error ? (
-        <p className="mt-8 text-center text-gray-600">No menu items match that search.</p>
-      ) : (
-        <div className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {filtered.map((item) => (
-            <MenuItem key={item.id || item._id} item={item} />
-          ))}
-        </div>
-      )}
-    </main>
+      <div className="mt-6 grid grid-cols-2 gap-4">
+        {visible.map((item) => (
+          <MenuItem key={item.slug} item={item} />
+        ))}
+      </div>
+      {visible.length === 0 && <p className="mt-10 text-center text-sm text-neutral-500">Nada com esse nome.</p>}
+    </div>
   );
 }

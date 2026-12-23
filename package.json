@@ -1,0 +1,10 @@
+{
+  "name": "tio-waldners-burger",
+  "private": true,
+  "scripts": {
+    "dev:api": "npm run start:dev --prefix backend-nest",
+    "dev:web": "npm run dev --prefix frontend",
+    "seed": "npm run seed --prefix backend-nest",
+    "test:api": "npm test --prefix backend-nest"
+  }
+}

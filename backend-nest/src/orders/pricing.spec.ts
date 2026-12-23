@@ -1,29 +1,28 @@
-import { calculatePricing } from './pricing';
+import { quote } from './pricing';
+import { nextStatus, OrderStatus } from './flow';
 
-describe('calculatePricing', () => {
-  it('adds tax and delivery for delivery orders', () => {
-    const result = calculatePricing({
-      items: [{ price: 10, quantity: 2 }],
-      orderType: 'delivery',
+describe('order pricing', () => {
+  it('adds tax and a delivery fee', () => {
+    expect(quote(10, 'delivery')).toEqual({
+      subtotal: 10,
+      tax: 0.8,
+      deliveryFee: 2.99,
+      total: 13.79,
     });
-
-    expect(result.subtotal).toBe(20);
-    expect(result.tax).toBe(1.6);
-    expect(result.deliveryFee).toBe(2.99);
-    expect(result.total).toBe(24.59);
   });
 
-  it('applies a promo code before tax', () => {
-    const result = calculatePricing({
-      items: [{ price: 10, quantity: 1 }],
-      orderType: 'pickup',
-      promoCode: 'welcome10',
-    });
+  it('skips the delivery fee for pickup', () => {
+    expect(quote(10, 'pickup').deliveryFee).toBe(0);
+  });
+});
 
-    expect(result.discount).toBe(1);
-    expect(result.tax).toBe(0.72);
-    expect(result.deliveryFee).toBe(0);
-    expect(result.total).toBe(9.72);
-    expect(result.promoCode).toBe('WELCOME10');
+describe('order flow', () => {
+  it('sends delivery orders out before they are completed', () => {
+    expect(nextStatus('delivery', OrderStatus.READY)).toBe(OrderStatus.OUT_FOR_DELIVERY);
+  });
+
+  it('completes pickup orders when they are ready', () => {
+    expect(nextStatus('pickup', OrderStatus.READY)).toBe(OrderStatus.COMPLETED);
+    expect(nextStatus('pickup', OrderStatus.COMPLETED)).toBeNull();
   });
 });

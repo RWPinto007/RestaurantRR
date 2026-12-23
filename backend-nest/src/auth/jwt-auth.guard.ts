@@ -1,51 +1,70 @@
 import {
   CanActivate,
   ExecutionContext,
+  ForbiddenException,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
-import { ConfigService } from '@nestjs/config';
+import { JwtPayload, verify } from 'jsonwebtoken';
 
-export type AuthUser = {
-  sub: string;
+export interface AuthUser {
   id: string;
   email: string;
   role: string;
-  name?: string;
-};
+}
+
+function secret() {
+  return process.env.JWT_SECRET || 'dev_secret';
+}
+
+function readUser(header?: string): AuthUser | null {
+  if (!header) return null;
+  if (!header.startsWith('Bearer ')) {
+    throw new UnauthorizedException('Sign in to continue');
+  }
+  try {
+    const payload = verify(header.slice(7), secret()) as JwtPayload & AuthUser;
+    if (!payload || typeof payload === 'string' || !payload.id) {
+      throw new UnauthorizedException('Invalid token');
+    }
+    return { id: String(payload.id), email: String(payload.email), role: String(payload.role) };
+  } catch (error) {
+    if (error instanceof UnauthorizedException) throw error;
+    throw new UnauthorizedException('Invalid token');
+  }
+}
 
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
-  constructor(
-    private readonly jwtService: JwtService,
-    private readonly configService: ConfigService,
-  ) {}
-
   canActivate(context: ExecutionContext) {
     const req = context.switchToHttp().getRequest();
-    const header = req.headers.authorization as string | undefined;
-    const cookieToken = req.cookies?.access_token as string | undefined;
-    const raw = header?.startsWith('Bearer ')
-      ? header.slice(7)
-      : cookieToken;
+    const user = readUser(req.headers.authorization);
+    if (!user) throw new UnauthorizedException('Sign in to continue');
+    req.user = user;
+    return true;
+  }
+}
 
-    if (!raw) {
-      throw new UnauthorizedException('Authentication required');
-    }
-
+@Injectable()
+export class OptionalJwtGuard implements CanActivate {
+  canActivate(context: ExecutionContext) {
+    const req = context.switchToHttp().getRequest();
     try {
-      const payload = this.jwtService.verify<AuthUser>(raw, {
-        secret: this.configService.get<string>('JWT_SECRET') || 'dev_secret',
-      });
-      req.user = {
-        ...payload,
-        id: payload.sub || payload.id,
-        sub: payload.sub || payload.id,
-      };
-      return true;
+      req.user = readUser(req.headers.authorization) ?? undefined;
     } catch {
-      throw new UnauthorizedException('Invalid or expired token');
+      req.user = undefined;
     }
+    return true;
+  }
+}
+
+@Injectable()
+export class AdminGuard implements CanActivate {
+  canActivate(context: ExecutionContext) {
+    const req = context.switchToHttp().getRequest();
+    if (req.user?.role !== 'admin') {
+      throw new ForbiddenException('Kitchen staff only');
+    }
+    return true;
   }
 }

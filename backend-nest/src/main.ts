@@ -1,22 +1,14 @@
 import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
-import cookieParser from 'cookie-parser';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
+  const origin = process.env.FRONTEND_ORIGIN
+    ? process.env.FRONTEND_ORIGIN.split(',').map((value) => value.trim())
+    : ['http://localhost:3000', 'http://localhost'];
 
-  const origins = (process.env.CORS_ORIGINS || 'http://localhost:3000')
-    .split(',')
-    .map((origin) => origin.trim())
-    .filter(Boolean);
-
-  app.enableCors({
-    origin: origins,
-    credentials: true,
-  });
-
-  app.use(cookieParser());
+  app.enableCors({ origin, credentials: true });
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,
@@ -27,7 +19,7 @@ async function bootstrap() {
 
   const port = Number(process.env.PORT) || 3002;
   await app.listen(port);
-  console.log(`Backend running on http://localhost:${port}`);
+  console.log(`Tio Waldner's Burger API on http://localhost:${port}`);
 }
 
 bootstrap();

@@ -50,12 +50,23 @@ export class User {
 
   @Prop({ default: UserRole.USER, enum: UserRole })
   role: UserRole;
-
-  id: string;
 }
 
 export const UserSchema = SchemaFactory.createForClass(User);
 
 UserSchema.virtual('id').get(function () {
   return this._id.toHexString();
+});
+
+// Ensure virtual fields are included when converting to JSON or objects
+UserSchema.set('toJSON', {
+  virtuals: true,
+  transform: (_doc, ret) => {
+    const safe = ret as { password?: string };
+    delete safe.password;
+    return ret;
+  },
+});
+UserSchema.set('toObject', {
+  virtuals: true,
 });

@@ -1,168 +1,135 @@
-import {
-  BadRequestException,
-  ForbiddenException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
-import {
-  Order,
-  OrderDocument,
-  OrderStatus,
-  OrderType,
-  PaymentStatus,
-} from './schemas/order.schema';
-import { CreateOrderDto } from './dto/create-order.dto';
 import { MenuService } from '../menu/menu.service';
-import { calculatePricing } from './pricing';
-import { DeliveryGateway } from '../delivery/delivery.gateway';
-import { AuthUser } from '../auth/jwt-auth.guard';
-import { docId } from '../common/doc-id';
+import { CreateOrderDto } from './dto/create-order.dto';
+import { nextStatus, OrderStatus } from './flow';
+import { quote } from './pricing';
+import { Order, OrderDocument } from './schemas/order.schema';
 
 @Injectable()
 export class OrdersService {
   constructor(
-    @InjectModel(Order.name) private readonly orderModel: Model<OrderDocument>,
-    private readonly menuService: MenuService,
-    private readonly deliveryGateway: DeliveryGateway,
+    @InjectModel(Order.name) private orderModel: Model<OrderDocument>,
+    private menuService: MenuService,
   ) {}
 
-  async create(dto: CreateOrderDto, user?: AuthUser) {
-    if (dto.orderType === OrderType.DELIVERY) {
-      if (!dto.deliveryInfo.address || !dto.deliveryInfo.city) {
-        throw new BadRequestException(
-          'Delivery orders require an address and city',
-        );
+  async create(dto: CreateOrderDto, userId?: string) {
+    if (dto.orderType === 'delivery') {
+      if (!dto.address?.trim() || !dto.city?.trim() || !dto.zipCode?.trim()) {
+        throw new BadRequestException('Delivery needs a street, city, and ZIP code');
       }
     }
 
-    const menuItems = await this.menuService.findByIds(
-      dto.items.map((item) => item.menuItemId),
-    );
-    const menuMap = new Map(menuItems.map((item) => [docId(item), item]));
-
-    const items = dto.items.map((line) => {
-      const menuItem = menuMap.get(line.menuItemId);
-      if (!menuItem || !menuItem.available) {
-        throw new BadRequestException(
-          `Menu item ${line.menuItemId} is unavailable`,
-        );
+    const items: { slug: string; name: string; quantity: number; price: number; spice?: string }[] = [];
+    for (const line of dto.items) {
+      const menuItem = await this.menuService.findBySlug(line.slug);
+      if (!menuItem.available) {
+        throw new BadRequestException(`${menuItem.name} is sold out`);
       }
-      return {
-        menuItemId: menuItem._id,
-        name: menuItem.title,
+      items.push({
+        slug: menuItem.slug,
+        name: menuItem.name,
         quantity: line.quantity,
         price: menuItem.price,
-      };
-    });
+        spice: line.spice,
+      });
+    }
 
-    const pricing = calculatePricing({
-      items,
-      orderType: dto.orderType,
-      promoCode: dto.promoCode,
-    });
+    const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
+    const totals = quote(subtotal, dto.orderType);
 
     const created = await this.orderModel.create({
-      orderNumber: this.generateOrderNumber(),
-      userId: user?.sub ? new Types.ObjectId(user.sub) : undefined,
-      customerName: dto.deliveryInfo.name,
-      customerEmail: dto.customerEmail.toLowerCase(),
-      customerPhone: dto.deliveryInfo.phone,
-      items,
+      orderNumber: await this.uniqueNumber(),
+      userId: userId ? new Types.ObjectId(userId) : undefined,
+      customerName: dto.customerName.trim(),
+      email: dto.email.trim().toLowerCase(),
+      phone: dto.phone.trim(),
       orderType: dto.orderType,
-      deliveryInfo: dto.deliveryInfo,
-      status: OrderStatus.PENDING_PAYMENT,
-      paymentStatus: PaymentStatus.UNPAID,
-      notes: dto.notes,
-      estimatedMinutes: dto.orderType === OrderType.DELIVERY ? 40 : 20,
-      timeline: [{ status: OrderStatus.PENDING_PAYMENT, at: new Date() }],
-      ...pricing,
+      address: dto.address?.trim(),
+      city: dto.city?.trim(),
+      zipCode: dto.zipCode?.trim(),
+      instructions: dto.instructions?.trim(),
+      items,
+      subtotal: totals.subtotal,
+      tax: totals.tax,
+      deliveryFee: totals.deliveryFee,
+      totalPrice: totals.total,
+      paymentMethod: dto.paymentMethod,
+      paymentStatus: 'due_on_receipt',
+      status: OrderStatus.RECEIVED,
     });
 
-    return created;
+    return this.present(created, true);
   }
 
-  async findById(id: string) {
-    const order = Types.ObjectId.isValid(id)
-      ? await this.orderModel.findById(id).exec()
-      : await this.orderModel.findOne({ orderNumber: id.toUpperCase() }).exec();
-    if (!order) {
-      throw new NotFoundException('Order not found');
-    }
-    return order;
+  async findByNumber(orderNumber: string) {
+    const order = await this.findDoc(orderNumber);
+    return this.present(order, false);
   }
 
-  async findMine(userId: string) {
-    return this.orderModel
-      .find({ userId: new Types.ObjectId(userId) })
-      .sort({ createdAt: -1 })
-      .exec();
+  async listRecent() {
+    const orders = await this.orderModel.find().sort({ createdAt: -1 }).limit(50).exec();
+    return orders.map((order) => this.present(order, true));
   }
 
-  async findAll() {
-    return this.orderModel.find().sort({ createdAt: -1 }).limit(200).exec();
-  }
+  async advance(orderNumber: string, status: OrderStatus) {
+    const order = await this.findDoc(orderNumber);
+    if (order.status === OrderStatus.COMPLETED || order.status === OrderStatus.CANCELLED) {
+      throw new BadRequestException('This order is already closed');
+    }
 
-  assertCanView(order: OrderDocument, user?: AuthUser, email?: string) {
-    if (user?.role === 'admin') {
-      return;
+    if (status !== OrderStatus.CANCELLED) {
+      const expected = nextStatus(order.orderType, order.status);
+      if (status !== expected) {
+        throw new BadRequestException(`Move this order to ${expected}`);
+      }
     }
-    if (user?.sub && order.userId && order.userId.toString() === user.sub) {
-      return;
-    }
-    if (email && order.customerEmail === email.toLowerCase()) {
-      return;
-    }
-    if (!order.userId && !user) {
-      return;
-    }
-    throw new ForbiddenException('You cannot view this order');
-  }
 
-  async updateStatus(id: string, status: OrderStatus, note?: string) {
-    const order = await this.findById(id);
-    if (order.status === OrderStatus.CANCELLED) {
-      throw new BadRequestException('Cancelled orders cannot be updated');
-    }
     order.status = status;
-    order.timeline.push({ status, at: new Date(), note });
-    if (
-      status === OrderStatus.DELIVERED &&
-      order.paymentStatus === PaymentStatus.DUE_ON_FULFILLMENT
-    ) {
-      order.paymentStatus = PaymentStatus.PAID;
-    }
     await order.save();
-    this.deliveryGateway.emitOrderUpdate(order);
+    return this.present(order, true);
+  }
+
+  private async findDoc(orderNumber: string) {
+    const order = await this.orderModel.findOne({ orderNumber: orderNumber.trim().toUpperCase() }).exec();
+    if (!order) throw new NotFoundException('Order not found');
     return order;
   }
 
-  async markPayment(
-    orderId: string,
-    data: {
-      paymentStatus: PaymentStatus;
-      paymentMethod: string;
-      paymentId: string;
-      nextStatus?: OrderStatus;
-    },
-  ) {
-    const order = await this.findById(orderId);
-    order.paymentStatus = data.paymentStatus;
-    order.paymentMethod = data.paymentMethod;
-    order.paymentId = data.paymentId;
-    if (data.nextStatus) {
-      order.status = data.nextStatus;
-      order.timeline.push({ status: data.nextStatus, at: new Date() });
+  private async uniqueNumber(): Promise<string> {
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const orderNumber = `TW-${Math.floor(100000 + Math.random() * 900000)}`;
+      const exists = await this.orderModel.exists({ orderNumber });
+      if (!exists) return orderNumber;
     }
-    await order.save();
-    this.deliveryGateway.emitOrderUpdate(order);
-    return order;
+    throw new BadRequestException('Could not allocate an order number');
   }
 
-  private generateOrderNumber() {
-    const stamp = Date.now().toString().slice(-6);
-    const rand = Math.floor(Math.random() * 90 + 10);
-    return `TW-${stamp}${rand}`;
+  private present(order: OrderDocument, staff: boolean) {
+    const view = {
+      orderNumber: order.orderNumber,
+      status: order.status,
+      orderType: order.orderType,
+      customerName: order.customerName,
+      items: order.items,
+      subtotal: order.subtotal,
+      tax: order.tax,
+      deliveryFee: order.deliveryFee,
+      totalPrice: order.totalPrice,
+      paymentMethod: order.paymentMethod,
+      paymentStatus: order.paymentStatus,
+      address: order.address ?? '',
+      city: order.city ?? '',
+      zipCode: order.zipCode ?? '',
+      createdAt: order.createdAt,
+    };
+    if (!staff) return view;
+    return {
+      ...view,
+      email: order.email,
+      phone: order.phone,
+      instructions: order.instructions ?? '',
+    };
   }
 }

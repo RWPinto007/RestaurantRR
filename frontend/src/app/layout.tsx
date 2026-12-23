@@ -1,37 +1,27 @@
-import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
-import "./globals.css";
-import AuthProvider from "../context/AuthContext";
-import CartProvider from "../context/CartContext";
-import AppShell from "../components/AppShell";
+import type { Metadata } from 'next';
+import { Nunito, Oswald, Playfair_Display } from 'next/font/google';
+import SiteShell from '../components/SiteShell';
+import { SHOP } from '../data/menu';
+import './globals.css';
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
+const display = Oswald({
+  variable: '--font-oswald',
+  subsets: ['latin'],
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
+const body = Nunito({
+  variable: '--font-nunito',
+  subsets: ['latin'],
+});
+
+const serif = Playfair_Display({
+  variable: '--font-playfair',
+  subsets: ['latin'],
 });
 
 export const metadata: Metadata = {
-  title: "Tio Waldner's Burger",
-  description: "Order burgers for delivery or pickup from Tio Waldner's Burger.",
-  applicationName: "Tio Waldner's Burger",
-  appleWebApp: {
-    capable: true,
-    title: "Tio Waldner's",
-    statusBarStyle: "default",
-  },
-  manifest: "/manifest.webmanifest",
-};
-
-export const viewport: Viewport = {
-  themeColor: "#dc2626",
-  width: "device-width",
-  initialScale: 1,
-  maximumScale: 1,
+  title: SHOP.name,
+  description: 'Pede o teu burger favorito para entrega ou levantamento.',
 };
 
 export default function RootLayout({
@@ -40,13 +30,9 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
-      <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
-        <AuthProvider>
-          <CartProvider>
-            <AppShell>{children}</AppShell>
-          </CartProvider>
-        </AuthProvider>
+    <html lang="pt">
+      <body className={`${display.variable} ${body.variable} ${serif.variable} antialiased`}>
+        <SiteShell>{children}</SiteShell>
       </body>
     </html>
   );

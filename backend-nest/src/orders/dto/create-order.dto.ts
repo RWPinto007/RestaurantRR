@@ -1,76 +1,79 @@
 import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
   ArrayMinSize,
-  IsArray,
   IsEmail,
-  IsEnum,
+  IsIn,
   IsInt,
+  IsNotEmpty,
   IsOptional,
   IsString,
+  Max,
+  MaxLength,
   Min,
   MinLength,
   ValidateNested,
 } from 'class-validator';
-import { OrderType } from '../schemas/order.schema';
 
-export class CreateOrderItemDto {
+export class OrderLineDto {
   @IsString()
-  menuItemId: string;
+  @IsNotEmpty()
+  slug: string;
 
   @Type(() => Number)
   @IsInt()
   @Min(1)
+  @Max(20)
   quantity: number;
+
+  @IsOptional()
+  @IsIn(['suave', 'medio', 'picante'])
+  spice?: 'suave' | 'medio' | 'picante';
 }
 
-export class DeliveryInfoDto {
-  @IsString()
-  @MinLength(2)
-  name: string;
+export class CreateOrderDto {
+  @ArrayMinSize(1)
+  @ArrayMaxSize(30)
+  @ValidateNested({ each: true })
+  @Type(() => OrderLineDto)
+  items: OrderLineDto[];
+
+  @IsIn(['delivery', 'pickup'])
+  orderType: 'delivery' | 'pickup';
 
   @IsString()
-  @MinLength(6)
+  @IsNotEmpty()
+  @MaxLength(80)
+  customerName: string;
+
+  @IsEmail()
+  email: string;
+
+  @IsString()
+  @MinLength(7)
+  @MaxLength(20)
   phone: string;
 
   @IsOptional()
   @IsString()
+  @MaxLength(120)
   address?: string;
 
   @IsOptional()
   @IsString()
+  @MaxLength(60)
   city?: string;
 
   @IsOptional()
   @IsString()
+  @MaxLength(12)
   zipCode?: string;
 
   @IsOptional()
   @IsString()
+  @MaxLength(280)
   instructions?: string;
-}
 
-export class CreateOrderDto {
-  @IsArray()
-  @ArrayMinSize(1)
-  @ValidateNested({ each: true })
-  @Type(() => CreateOrderItemDto)
-  items: CreateOrderItemDto[];
-
-  @IsEnum(OrderType)
-  orderType: OrderType;
-
-  @ValidateNested()
-  @Type(() => DeliveryInfoDto)
-  deliveryInfo: DeliveryInfoDto;
-
-  @IsEmail()
-  customerEmail: string;
-
-  @IsOptional()
-  @IsString()
-  notes?: string;
-
-  @IsOptional()
-  @IsString()
-  promoCode?: string;
+  @IsIn(['cash', 'card', 'biometric'])
+  paymentMethod: 'cash' | 'card' | 'biometric';
 }

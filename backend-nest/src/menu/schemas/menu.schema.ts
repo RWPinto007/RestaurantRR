@@ -16,10 +16,11 @@ export enum MenuCategory {
   toObject: { virtuals: true },
 })
 export class Menu {
-  id: string;
+  @Prop({ required: true, unique: true })
+  slug: string;
 
-  @Prop({ required: true, trim: true })
-  title: string;
+  @Prop({ required: true })
+  name: string;
 
   @Prop({ trim: true })
   description: string;
@@ -30,8 +31,8 @@ export class Menu {
   @Prop()
   image: string;
 
-  @Prop({ default: MenuCategory.BURGERS, enum: MenuCategory })
-  category: MenuCategory;
+  @Prop({ required: true, enum: ['burgers', 'sides', 'drinks'] })
+  category: 'burgers' | 'sides' | 'drinks';
 
   @Prop({ default: true })
   available: boolean;
@@ -47,3 +48,10 @@ export class Menu {
 }
 
 export const MenuSchema = SchemaFactory.createForClass(Menu);
+
+MenuSchema.virtual('id').get(function () {
+  return this._id.toHexString();
+});
+
+MenuSchema.set('toJSON', { virtuals: true });
+MenuSchema.set('toObject', { virtuals: true });

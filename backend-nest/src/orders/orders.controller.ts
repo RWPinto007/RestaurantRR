@@ -1,22 +1,8 @@
-import {
-  Body,
-  Controller,
-  Get,
-  Param,
-  Patch,
-  Post,
-  Query,
-  UseGuards,
-} from '@nestjs/common';
-import { OrdersService } from './orders.service';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
-import { OptionalJwtGuard } from '../auth/optional-jwt.guard';
-import { RolesGuard } from '../auth/roles.guard';
-import { Roles } from '../auth/roles.decorator';
-import { CurrentUser } from '../auth/current-user.decorator';
-import type { AuthUser } from '../auth/jwt-auth.guard';
+import { Body, Controller, Get, Param, Patch, Post, Req, UseGuards } from '@nestjs/common';
+import { AdminGuard, AuthUser, JwtAuthGuard, OptionalJwtGuard } from '../auth/jwt-auth.guard';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { UpdateStatusDto } from './dto/update-status.dto';
+import { OrdersService } from './orders.service';
 
 @Controller('orders')
 export class OrdersController {
@@ -24,39 +10,24 @@ export class OrdersController {
 
   @UseGuards(OptionalJwtGuard)
   @Post()
-  create(@Body() dto: CreateOrderDto, @CurrentUser() user?: AuthUser) {
-    return this.ordersService.create(dto, user);
+  create(@Req() req: { user?: AuthUser }, @Body() dto: CreateOrderDto) {
+    return this.ordersService.create(dto, req.user?.id);
   }
 
-  @UseGuards(JwtAuthGuard)
-  @Get('mine')
-  mine(@CurrentUser() user: AuthUser) {
-    return this.ordersService.findMine(user.sub);
+  @Get('track/:orderNumber')
+  track(@Param('orderNumber') orderNumber: string) {
+    return this.ordersService.findByNumber(orderNumber);
   }
 
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @UseGuards(JwtAuthGuard, AdminGuard)
   @Get()
-  findAll() {
-    return this.ordersService.findAll();
+  list() {
+    return this.ordersService.listRecent();
   }
 
-  @UseGuards(OptionalJwtGuard)
-  @Get(':id')
-  async get(
-    @Param('id') id: string,
-    @CurrentUser() user?: AuthUser,
-    @Query('email') email?: string,
-  ) {
-    const order = await this.ordersService.findById(id);
-    this.ordersService.assertCanView(order, user, email);
-    return order;
-  }
-
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
-  @Patch(':id/status')
-  updateStatus(@Param('id') id: string, @Body() dto: UpdateStatusDto) {
-    return this.ordersService.updateStatus(id, dto.status, dto.note);
+  @UseGuards(JwtAuthGuard, AdminGuard)
+  @Patch(':orderNumber/status')
+  updateStatus(@Param('orderNumber') orderNumber: string, @Body() dto: UpdateStatusDto) {
+    return this.ordersService.advance(orderNumber, dto.status);
   }
 }

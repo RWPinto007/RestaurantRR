@@ -1,36 +1,13 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Document, Types } from 'mongoose';
+import { OrderStatus } from '../flow';
 
 export type OrderDocument = Order & Document;
 
-export enum OrderType {
-  DELIVERY = 'delivery',
-  PICKUP = 'pickup',
-}
-
-export enum OrderStatus {
-  PENDING_PAYMENT = 'pending_payment',
-  CONFIRMED = 'confirmed',
-  PREPARING = 'preparing',
-  READY = 'ready',
-  OUT_FOR_DELIVERY = 'out_for_delivery',
-  DELIVERED = 'delivered',
-  CANCELLED = 'cancelled',
-}
-
-export enum PaymentStatus {
-  UNPAID = 'unpaid',
-  PENDING = 'pending',
-  PAID = 'paid',
-  DUE_ON_FULFILLMENT = 'due_on_fulfillment',
-  FAILED = 'failed',
-  REFUNDED = 'refunded',
-}
-
 @Schema({ _id: false })
-export class OrderItem {
-  @Prop({ required: true, type: Types.ObjectId, ref: 'Menu' })
-  menuItemId: Types.ObjectId;
+export class OrderLine {
+  @Prop({ required: true })
+  slug: string;
 
   @Prop({ required: true })
   name: string;
@@ -40,17 +17,32 @@ export class OrderItem {
 
   @Prop({ required: true })
   price: number;
+
+  @Prop()
+  spice?: string;
 }
 
-export const OrderItemSchema = SchemaFactory.createForClass(OrderItem);
+export const OrderLineSchema = SchemaFactory.createForClass(OrderLine);
 
-@Schema({ _id: false })
-export class DeliveryInfo {
+@Schema({ timestamps: true })
+export class Order {
+  @Prop({ required: true, unique: true })
+  orderNumber: string;
+
+  @Prop({ type: Types.ObjectId, ref: 'User' })
+  userId?: Types.ObjectId;
+
   @Prop({ required: true })
-  name: string;
+  customerName: string;
+
+  @Prop({ required: true })
+  email: string;
 
   @Prop({ required: true })
   phone: string;
+
+  @Prop({ required: true, enum: ['delivery', 'pickup'] })
+  orderType: 'delivery' | 'pickup';
 
   @Prop()
   address?: string;
@@ -64,96 +56,32 @@ export class DeliveryInfo {
   @Prop()
   instructions?: string;
 
-  @Prop({ type: { lat: Number, lng: Number } })
-  gps?: { lat: number; lng: number };
-}
-
-export const DeliveryInfoSchema = SchemaFactory.createForClass(DeliveryInfo);
-
-@Schema({ _id: false })
-export class StatusEvent {
-  @Prop({ required: true })
-  status: string;
-
-  @Prop({ default: () => new Date() })
-  at: Date;
-
-  @Prop()
-  note?: string;
-}
-
-export const StatusEventSchema = SchemaFactory.createForClass(StatusEvent);
-
-@Schema({
-  timestamps: true,
-  toJSON: { virtuals: true },
-  toObject: { virtuals: true },
-})
-export class Order {
-  id: string;
-
-  @Prop({ required: true, unique: true })
-  orderNumber: string;
-
-  @Prop({ type: Types.ObjectId, ref: 'User' })
-  userId?: Types.ObjectId;
-
-  @Prop({ required: true })
-  customerName: string;
-
-  @Prop({ required: true })
-  customerEmail: string;
-
-  @Prop({ required: true })
-  customerPhone: string;
-
-  @Prop({ required: true, type: [OrderItemSchema] })
-  items: OrderItem[];
-
-  @Prop({ required: true, enum: OrderType })
-  orderType: OrderType;
-
-  @Prop({ type: DeliveryInfoSchema, required: true })
-  deliveryInfo: DeliveryInfo;
-
-  @Prop({ default: OrderStatus.PENDING_PAYMENT, enum: OrderStatus })
-  status: OrderStatus;
-
-  @Prop({ default: PaymentStatus.UNPAID, enum: PaymentStatus })
-  paymentStatus: PaymentStatus;
-
-  @Prop()
-  paymentMethod?: string;
-
-  @Prop()
-  paymentId?: string;
+  @Prop({ required: true, type: [OrderLineSchema] })
+  items: OrderLine[];
 
   @Prop({ required: true })
   subtotal: number;
 
-  @Prop({ default: 0 })
+  @Prop({ required: true })
   tax: number;
 
-  @Prop({ default: 0 })
+  @Prop({ required: true })
   deliveryFee: number;
 
-  @Prop({ default: 0 })
-  discount: number;
-
-  @Prop()
-  promoCode?: string;
-
   @Prop({ required: true })
-  total: number;
+  totalPrice: number;
 
-  @Prop()
-  notes?: string;
+  @Prop({ required: true, enum: ['cash', 'card', 'biometric'] })
+  paymentMethod: 'cash' | 'card' | 'biometric';
 
-  @Prop({ default: 30 })
-  estimatedMinutes: number;
+  @Prop({ default: 'due_on_receipt' })
+  paymentStatus: 'due_on_receipt';
 
-  @Prop({ type: [StatusEventSchema], default: [] })
-  timeline: StatusEvent[];
+  @Prop({ default: OrderStatus.RECEIVED, enum: OrderStatus })
+  status: OrderStatus;
+
+  createdAt?: Date;
+  updatedAt?: Date;
 }
 
 export const OrderSchema = SchemaFactory.createForClass(Order);

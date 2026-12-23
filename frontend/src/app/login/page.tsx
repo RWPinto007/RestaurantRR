@@ -1,84 +1,70 @@
 'use client';
 
-import { FormEvent, Suspense, useState } from 'react';
+import { FormEvent, useState } from 'react';
 import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useRouter } from 'next/navigation';
+import BrandMark from '../../components/BrandMark';
 import { useAuth } from '../../hooks/useAuth';
+import { apiError } from '../../services/api';
 
-function LoginForm() {
-  const { login } = useAuth();
+export default function Login() {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const nextPath = searchParams.get('next');
+  const { login } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  const onSubmit = async (event: FormEvent) => {
+  const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
     setSubmitting(true);
     setError('');
     try {
-      const user = await login(email, password);
-      if (nextPath && nextPath.startsWith('/')) {
-        router.push(nextPath);
-      } else {
-        router.push(user.role === 'admin' ? '/admin' : '/menu');
-      }
+      await login(email, password);
+      router.push('/menu');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Login failed');
-    } finally {
+      setError(apiError(err));
       setSubmitting(false);
     }
   };
 
   return (
-    <main className="mx-auto flex min-h-[70vh] max-w-md items-center px-4 py-10">
-      <form onSubmit={onSubmit} className="w-full rounded-2xl bg-white p-8 shadow-sm">
-        <h1 className="text-2xl font-bold">Welcome back</h1>
-        <p className="mt-2 text-sm text-gray-600">
-          Demo customer: demo@burger.com / password123
-        </p>
-        <label className="mt-6 block text-sm font-medium">Email</label>
+    <div className="flex min-h-screen flex-col px-8 py-16">
+      <BrandMark />
+      <form onSubmit={handleSubmit} className="mt-12 space-y-4">
         <input
+          required
           type="email"
+          placeholder="Utilizador"
           value={email}
-          onChange={(event) => setEmail(event.target.value)}
-          className="mt-1 w-full rounded-xl border border-gray-200 px-3 py-2"
-          required
+          onChange={(e) => setEmail(e.target.value)}
+          className="field"
         />
-        <label className="mt-4 block text-sm font-medium">Password</label>
         <input
-          type="password"
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
-          className="mt-1 w-full rounded-xl border border-gray-200 px-3 py-2"
           required
+          type="password"
+          minLength={6}
+          placeholder="Password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          className="field"
         />
-        {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
+        {error && <p className="text-sm text-red-400">{error}</p>}
+        <Link href="/menu" className="block rounded-xl border border-white/15 py-3 text-center text-sm">
+          Visitante
+        </Link>
         <button
           type="submit"
           disabled={submitting}
-          className="mt-6 w-full rounded-full bg-red-600 py-3 font-semibold text-white disabled:opacity-60"
+          className="w-full rounded-xl bg-[#d01212] py-3 font-semibold disabled:opacity-60"
         >
-          {submitting ? 'Signing in...' : 'Sign in'}
+          {submitting ? 'A entrar…' : 'A seguir'}
         </button>
-        <p className="mt-4 text-center text-sm text-gray-600">
-          No account?{' '}
-          <Link href="/register" className="font-semibold text-red-600">
-            Create one
-          </Link>
-        </p>
       </form>
-    </main>
-  );
-}
-
-export default function LoginPage() {
-  return (
-    <Suspense fallback={<main className="px-4 py-8">Loading...</main>}>
-      <LoginForm />
-    </Suspense>
+      <p className="mt-8 text-center text-sm text-neutral-400">
+        Sem conta?{' '}
+        <Link href="/register" className="text-[#e6c15a]">Criar conta</Link>
+      </p>
+    </div>
   );
 }

@@ -1,25 +1,18 @@
-import {
-  IsBoolean,
-  IsEnum,
-  IsNotEmpty,
-  IsNumber,
-  IsOptional,
-  IsString,
-  Min,
-} from 'class-validator';
-import { Type } from 'class-transformer';
-import { MenuCategory } from '../schemas/menu.schema';
+import { IsBoolean, IsIn, IsNotEmpty, IsNumber, IsOptional, IsString, Min } from 'class-validator';
 
 export class CreateMenuDto {
-  @IsNotEmpty()
   @IsString()
-  title: string;
+  @IsNotEmpty()
+  slug: string;
+
+  @IsString()
+  @IsNotEmpty()
+  name: string;
 
   @IsOptional()
   @IsString()
   description?: string;
 
-  @Type(() => Number)
   @IsNumber()
   @Min(0)
   price: number;
@@ -28,23 +21,10 @@ export class CreateMenuDto {
   @IsString()
   image?: string;
 
-  @IsOptional()
-  @IsEnum(MenuCategory)
-  category?: MenuCategory;
+  @IsIn(['burgers', 'sides', 'drinks'])
+  category: 'burgers' | 'sides' | 'drinks';
 
   @IsOptional()
   @IsBoolean()
   available?: boolean;
-
-  @IsOptional()
-  @IsBoolean()
-  featured?: boolean;
-
-  @IsOptional()
-  @IsBoolean()
-  vegetarian?: boolean;
-
-  @IsOptional()
-  @IsBoolean()
-  spicy?: boolean;
 }

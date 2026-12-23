@@ -1,11 +1,7 @@
-import { IsEnum, IsOptional, IsString } from 'class-validator';
-import { OrderStatus } from '../schemas/order.schema';
+import { IsIn } from 'class-validator';
+import { OrderStatus } from '../flow';
 
 export class UpdateStatusDto {
-  @IsEnum(OrderStatus)
+  @IsIn(Object.values(OrderStatus))
   status: OrderStatus;
-
-  @IsOptional()
-  @IsString()
-  note?: string;
 }

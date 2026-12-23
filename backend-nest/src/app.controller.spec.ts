@@ -14,11 +14,10 @@ describe('AppController', () => {
     appController = app.get<AppController>(AppController);
   });
 
-  it('returns API info', () => {
-    expect(appController.getInfo().status).toBe('ok');
-  });
-
-  it('returns health', () => {
-    expect(appController.getHealth().status).toBe('ok');
+  it('reports that the API is up', () => {
+    expect(appController.health()).toEqual({
+      service: "Tio Waldner's Burger API",
+      status: 'ok',
+    });
   });
 });
