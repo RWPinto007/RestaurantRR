@@ -1,21 +1,51 @@
-import { Injectable, CanActivate, ExecutionContext, UnauthorizedException } from '@nestjs/common';
+import {
+  CanActivate,
+  ExecutionContext,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
+import { ConfigService } from '@nestjs/config';
+
+export type AuthUser = {
+  sub: string;
+  id: string;
+  email: string;
+  role: string;
+  name?: string;
+};
 
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
-  constructor(private jwtService: JwtService) {}
+  constructor(
+    private readonly jwtService: JwtService,
+    private readonly configService: ConfigService,
+  ) {}
 
   canActivate(context: ExecutionContext) {
     const req = context.switchToHttp().getRequest();
-    const auth = req.headers.authorization;
-    if (!auth) throw new UnauthorizedException('Authorization header missing');
-    const token = auth.replace('Bearer ', '');
+    const header = req.headers.authorization as string | undefined;
+    const cookieToken = req.cookies?.access_token as string | undefined;
+    const raw = header?.startsWith('Bearer ')
+      ? header.slice(7)
+      : cookieToken;
+
+    if (!raw) {
+      throw new UnauthorizedException('Authentication required');
+    }
+
     try {
-      const payload = this.jwtService.verify(token, { secret: process.env.JWT_SECRET });
-      req.user = payload;
+      const payload = this.jwtService.verify<AuthUser>(raw, {
+        secret: this.configService.get<string>('JWT_SECRET') || 'dev_secret',
+      });
+      req.user = {
+        ...payload,
+        id: payload.sub || payload.id,
+        sub: payload.sub || payload.id,
+      };
       return true;
-    } catch (err) {
-      throw new UnauthorizedException('Invalid token');
+    } catch {
+      throw new UnauthorizedException('Invalid or expired token');
     }
   }
 }

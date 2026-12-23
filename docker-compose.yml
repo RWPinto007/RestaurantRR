@@ -1,13 +1,15 @@
-version: "3.9"
-
 services:
   backend:
     build: ./backend-nest
     container_name: restaurant-backend
     ports:
-      - "3002:3000"
+      - "3002:3002"
     env_file:
       - ./backend-nest/.env
+    environment:
+      PORT: 3002
+      MONGO_URI: mongodb://mongo:27017/restaurantRR
+      CORS_ORIGINS: http://localhost,http://localhost:3000
     depends_on:
       - mongo
 
@@ -15,12 +17,14 @@ services:
     build: ./frontend
     container_name: restaurant-frontend
     ports:
-      - "80:3000"
+      - "3000:3000"
+    environment:
+      NEXT_PUBLIC_API_BASE_URL: http://localhost:3002
     depends_on:
       - backend
 
   mongo:
-    image: mongo:latest
+    image: mongo:7
     container_name: restaurant-mongo
     restart: always
     ports:

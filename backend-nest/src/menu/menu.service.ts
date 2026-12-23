@@ -12,22 +12,49 @@ export class MenuService {
     return created.save();
   }
 
-  async findAll() {
-    return this.menuModel.find().exec();
+  async findAll(includeUnavailable = false) {
+    const filter = includeUnavailable ? {} : { available: true };
+    return this.menuModel.find(filter).sort({ category: 1, title: 1 }).exec();
+  }
+
+  async findFeatured() {
+    return this.menuModel
+      .find({ available: true, featured: true })
+      .sort({ title: 1 })
+      .exec();
+  }
+
+  async findByIds(ids: string[]) {
+    return this.menuModel.find({ _id: { $in: ids } }).exec();
   }
 
   async findOne(id: string) {
     const item = await this.menuModel.findById(id).exec();
-    if (!item) throw new NotFoundException('Menu item not found');
+    if (!item) {
+      throw new NotFoundException('Menu item not found');
+    }
     return item;
   }
 
   async update(id: string, data: Partial<Menu>) {
-    return this.menuModel.findByIdAndUpdate(id, data, { new: true }).exec();
+    const updated = await this.menuModel
+      .findByIdAndUpdate(id, data, { new: true })
+      .exec();
+    if (!updated) {
+      throw new NotFoundException('Menu item not found');
+    }
+    return updated;
   }
 
   async remove(id: string) {
-    await this.menuModel.findByIdAndDelete(id).exec();
+    const deleted = await this.menuModel.findByIdAndDelete(id).exec();
+    if (!deleted) {
+      throw new NotFoundException('Menu item not found');
+    }
     return { deleted: true };
+  }
+
+  async count() {
+    return this.menuModel.countDocuments().exec();
   }
 }

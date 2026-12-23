@@ -1,123 +1,69 @@
 'use client';
 
-import { useState } from 'react';
 import Link from 'next/link';
 import CartItem from '../../components/CartItem';
+import { useCart } from '../../hooks/useCart';
+import { cartTotals, formatMoney } from '../../lib/money';
 
-export default function Cart() {
-    const [cartItems, setCartItems] = useState([
-        { id: '1', name: 'Classic Cheeseburger', price: 9.99, quantity: 2 },
-        { id: '2', name: 'French Fries', price: 4.99, quantity: 1 },
-        { id: '3', name: 'Coca-Cola', price: 2.99, quantity: 2 },
-    ]);
+export default function CartPage() {
+  const { cart, updateQuantity, removeItem } = useCart();
+  const totals = cartTotals(cart, 'pickup');
 
-    const updateQuantity = (id: string, newQuantity: number) => {
-        if (newQuantity === 0) {
-            setCartItems(cartItems.filter(item => item.id !== id));
-        } else {
-            setCartItems(cartItems.map(item =>
-                item.id === id ? { ...item, quantity: newQuantity } : item
-            ));
-        }
-    };
+  return (
+    <main className="mx-auto max-w-6xl px-4 py-8">
+      <h1 className="text-3xl font-bold">Your cart</h1>
 
-    const removeItem = (id: string) => {
-        setCartItems(cartItems.filter(item => item.id !== id));
-    };
-
-    const subtotal = cartItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
-    const tax = subtotal * 0.08; // 8% tax
-    const deliveryFee = 2.99;
-    const total = subtotal + tax + deliveryFee;
-
-    return (
-        <div className="min-h-screen bg-gray-50">
-            {/* Header */}
-            <header className="bg-white shadow-sm">
-                <div className="container mx-auto px-4 py-4">
-                    <div className="flex justify-between items-center">
-                        <h1 className="text-2xl font-bold text-red-600">Tio Waldner's Burger</h1>
-                        <nav className="space-x-4">
-                            <Link href="/" className="text-gray-600 hover:text-red-600">Home</Link>
-                            <Link href="/menu" className="text-gray-600 hover:text-red-600">Menu</Link>
-                            <Link href="/cart" className="text-red-600 font-semibold">Cart ({cartItems.length})</Link>
-                            <Link href="/login" className="text-gray-600 hover:text-red-600">Login</Link>
-                        </nav>
-                    </div>
-                </div>
-            </header>
-
-            {/* Cart Content */}
-            <div className="container mx-auto px-4 py-8">
-                <h1 className="text-3xl font-bold mb-8">Your Cart</h1>
-
-                {cartItems.length === 0 ? (
-                    <div className="text-center py-16">
-                        <h2 className="text-2xl font-semibold text-gray-600 mb-4">Your cart is empty</h2>
-                        <Link href="/menu" className="bg-red-600 text-white px-6 py-3 rounded-lg hover:bg-red-700 transition">
-                            Browse Menu
-                        </Link>
-                    </div>
-                ) : (
-                    <div className="grid lg:grid-cols-3 gap-8">
-                        {/* Cart Items */}
-                        <div className="lg:col-span-2">
-                            <div className="bg-white rounded-lg shadow-sm">
-                                {cartItems.map(item => (
-                                    <CartItem
-                                        key={item.id}
-                                        item={item}
-                                        onUpdateQuantity={updateQuantity}
-                                        onRemove={removeItem}
-                                    />
-                                ))}
-                            </div>
-                        </div>
-
-                        {/* Order Summary */}
-                        <div className="lg:col-span-1">
-                            <div className="bg-white rounded-lg shadow-sm p-6 sticky top-4">
-                                <h2 className="text-xl font-semibold mb-4">Order Summary</h2>
-
-                                <div className="space-y-2 mb-4">
-                                    <div className="flex justify-between">
-                                        <span>Subtotal</span>
-                                        <span>${subtotal.toFixed(2)}</span>
-                                    </div>
-                                    <div className="flex justify-between">
-                                        <span>Tax</span>
-                                        <span>${tax.toFixed(2)}</span>
-                                    </div>
-                                    <div className="flex justify-between">
-                                        <span>Delivery Fee</span>
-                                        <span>${deliveryFee.toFixed(2)}</span>
-                                    </div>
-                                    <hr className="my-2" />
-                                    <div className="flex justify-between font-semibold text-lg">
-                                        <span>Total</span>
-                                        <span>${total.toFixed(2)}</span>
-                                    </div>
-                                </div>
-
-                                <Link href="/checkout" className="w-full bg-red-600 text-white py-3 px-4 rounded-lg hover:bg-red-700 transition block text-center">
-                                    Proceed to Checkout
-                                </Link>
-
-                                <Link href="/menu" className="w-full border border-gray-300 text-gray-700 py-3 px-4 rounded-lg hover:bg-gray-50 transition block text-center mt-2">
-                                    Continue Shopping
-                                </Link>
-                            </div>
-                        </div>
-                    </div>
-                )}
-            </div>
-
-            {/* Footer */}
-            <footer className="bg-gray-800 text-white py-8 mt-16">
-                <div className="container mx-auto px-4 text-center">
-                    <p>&copy; 2025 Tio Waldner's Burger. All rights reserved.</p>
-                </div>
-            </footer>
+      {cart.length === 0 ? (
+        <div className="mt-10 rounded-2xl bg-white p-10 text-center shadow-sm">
+          <p className="text-lg text-gray-600">Your cart is empty.</p>
+          <Link
+            href="/menu"
+            className="mt-4 inline-block rounded-full bg-red-600 px-6 py-3 font-semibold text-white"
+          >
+            Browse menu
+          </Link>
         </div>
-    );
+      ) : (
+        <div className="mt-8 grid gap-6 lg:grid-cols-3">
+          <div className="rounded-2xl bg-white shadow-sm lg:col-span-2">
+            {cart.map((item) => (
+              <CartItem
+                key={item.id}
+                item={item}
+                onUpdateQuantity={updateQuantity}
+                onRemove={removeItem}
+              />
+            ))}
+          </div>
+          <aside className="h-fit rounded-2xl bg-white p-6 shadow-sm">
+            <h2 className="text-xl font-semibold">Summary</h2>
+            <div className="mt-4 space-y-2 text-sm">
+              <div className="flex justify-between">
+                <span>Subtotal</span>
+                <span>{formatMoney(totals.subtotal)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span>Tax</span>
+                <span>{formatMoney(totals.tax)}</span>
+              </div>
+              <div className="flex justify-between text-gray-500">
+                <span>Delivery</span>
+                <span>Calculated at checkout</span>
+              </div>
+              <div className="flex justify-between border-t pt-2 text-base font-bold">
+                <span>Total</span>
+                <span>{formatMoney(totals.total)}</span>
+              </div>
+            </div>
+            <Link
+              href="/checkout"
+              className="mt-6 block rounded-full bg-red-600 py-3 text-center font-semibold text-white"
+            >
+              Checkout
+            </Link>
+          </aside>
+        </div>
+      )}
+    </main>
+  );
 }

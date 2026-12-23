@@ -6,29 +6,28 @@ import cookieParser from 'cookie-parser';
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
 
-  // Enable CORS for frontend communication
+  const origins = (process.env.CORS_ORIGINS || 'http://localhost:3000')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+
   app.enableCors({
-    origin: true, // you can specify your frontend URL here
+    origin: origins,
     credentials: true,
   });
 
-  // Parse cookies
   app.use(cookieParser());
-
-  // Enable global validation with whitelist to strip unknown properties
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,
       forbidNonWhitelisted: true,
-      transform: true, // automatically transform payloads to DTO instances
+      transform: true,
     }),
   );
 
-  // Use environment variable or fallback port
-  const port = process.env.PORT || 3002;
+  const port = Number(process.env.PORT) || 3002;
   await app.listen(port);
-
-  console.log(`Backend (Nest) running on http://localhost:${port}`);
+  console.log(`Backend running on http://localhost:${port}`);
 }
 
 bootstrap();

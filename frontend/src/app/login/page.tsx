@@ -1,103 +1,84 @@
 'use client';
 
-import { useState } from 'react';
+import { FormEvent, Suspense, useState } from 'react';
 import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { useAuth } from '../../hooks/useAuth';
 
-export default function Login() {
-    const [formData, setFormData] = useState({
-        email: '',
-        password: '',
-    });
+function LoginForm() {
+  const { login } = useAuth();
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const nextPath = searchParams.get('next');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
-    const [errors, setErrors] = useState<{ [key: string]: string }>({});
+  const onSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    setSubmitting(true);
+    setError('');
+    try {
+      const user = await login(email, password);
+      if (nextPath && nextPath.startsWith('/')) {
+        router.push(nextPath);
+      } else {
+        router.push(user.role === 'admin' ? '/admin' : '/menu');
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Login failed');
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
-    const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        setFormData({
-            ...formData,
-            [e.target.name]: e.target.value,
-        });
-    };
+  return (
+    <main className="mx-auto flex min-h-[70vh] max-w-md items-center px-4 py-10">
+      <form onSubmit={onSubmit} className="w-full rounded-2xl bg-white p-8 shadow-sm">
+        <h1 className="text-2xl font-bold">Welcome back</h1>
+        <p className="mt-2 text-sm text-gray-600">
+          Demo customer: demo@burger.com / password123
+        </p>
+        <label className="mt-6 block text-sm font-medium">Email</label>
+        <input
+          type="email"
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+          className="mt-1 w-full rounded-xl border border-gray-200 px-3 py-2"
+          required
+        />
+        <label className="mt-4 block text-sm font-medium">Password</label>
+        <input
+          type="password"
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
+          className="mt-1 w-full rounded-xl border border-gray-200 px-3 py-2"
+          required
+        />
+        {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
+        <button
+          type="submit"
+          disabled={submitting}
+          className="mt-6 w-full rounded-full bg-red-600 py-3 font-semibold text-white disabled:opacity-60"
+        >
+          {submitting ? 'Signing in...' : 'Sign in'}
+        </button>
+        <p className="mt-4 text-center text-sm text-gray-600">
+          No account?{' '}
+          <Link href="/register" className="font-semibold text-red-600">
+            Create one
+          </Link>
+        </p>
+      </form>
+    </main>
+  );
+}
 
-    const validateForm = () => {
-        const newErrors: { [key: string]: string } = {};
-
-        if (!formData.email.trim()) newErrors.email = 'Email is required';
-        else if (!/\S+@\S+\.\S+/.test(formData.email)) newErrors.email = 'Email is invalid';
-        if (!formData.password) newErrors.password = 'Password is required';
-
-        setErrors(newErrors);
-        return Object.keys(newErrors).length === 0;
-    };
-
-    const handleSubmit = (e: React.FormEvent) => {
-        e.preventDefault();
-        if (validateForm()) {
-            // Handle login
-            console.log('Login data:', formData);
-            alert('Login successful!');
-        }
-    };
-
-    return (
-        <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-            <div className="max-w-md w-full bg-white rounded-lg shadow-md p-8">
-                <div className="text-center mb-8">
-                    <h1 className="text-3xl font-bold text-red-600">Tio Waldner's Burger</h1>
-                    <h2 className="text-xl font-semibold text-gray-700 mt-2">Welcome Back</h2>
-                </div>
-
-                <form onSubmit={handleSubmit} className="space-y-4">
-                    <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1">Email</label>
-                        <input
-                            type="email"
-                            name="email"
-                            value={formData.email}
-                            onChange={handleChange}
-                            className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-red-500 ${errors.email ? 'border-red-500' : 'border-gray-300'
-                                }`}
-                        />
-                        {errors.email && <p className="text-red-500 text-sm mt-1">{errors.email}</p>}
-                    </div>
-
-                    <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1">Password</label>
-                        <input
-                            type="password"
-                            name="password"
-                            value={formData.password}
-                            onChange={handleChange}
-                            className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-red-500 ${errors.password ? 'border-red-500' : 'border-gray-300'
-                                }`}
-                        />
-                        {errors.password && <p className="text-red-500 text-sm mt-1">{errors.password}</p>}
-                    </div>
-
-                    <div className="flex items-center justify-between">
-                        <label className="flex items-center">
-                            <input type="checkbox" className="mr-2" />
-                            <span className="text-sm text-gray-600">Remember me</span>
-                        </label>
-                        <a href="#" className="text-sm text-red-600 hover:text-red-700">Forgot password?</a>
-                    </div>
-
-                    <button
-                        type="submit"
-                        className="w-full bg-red-600 text-white py-3 px-4 rounded-md hover:bg-red-700 transition font-semibold"
-                    >
-                        Sign In
-                    </button>
-                </form>
-
-                <div className="text-center mt-6">
-                    <p className="text-gray-600">
-                        Don't have an account?{' '}
-                        <Link href="/register" className="text-red-600 hover:text-red-700 font-semibold">
-                            Sign up
-                        </Link>
-                    </p>
-                </div>
-            </div>
-        </div>
-    );
+export default function LoginPage() {
+  return (
+    <Suspense fallback={<main className="px-4 py-8">Loading...</main>}>
+      <LoginForm />
+    </Suspense>
+  );
 }

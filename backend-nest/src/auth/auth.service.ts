@@ -1,8 +1,9 @@
-import { Injectable, UnauthorizedException, BadRequestException } from '@nestjs/common';
+import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
 import { UsersService } from '../users/users.service';
-import { User } from '../users/schemas/user.schema';
+import { RegisterDto } from './dto/register.dto';
+import { LoginDto } from './dto/login.dto';
 
 @Injectable()
 export class AuthService {
@@ -11,51 +12,49 @@ export class AuthService {
     private readonly jwtService: JwtService,
   ) {}
 
-  /**
-   * Validate user credentials
-   */
-  async validateUser(email: string, password: string): Promise<User> {
-    const user = await this.usersService.findByEmail(email);
-    if (!user) throw new UnauthorizedException('Invalid credentials');
+  async login(body: LoginDto) {
+    const user = await this.usersService.findByEmail(body.email, true);
+    if (!user) {
+      throw new UnauthorizedException('Invalid credentials');
+    }
 
-    const passwordValid = await bcrypt.compare(password, user.password);
-    if (!passwordValid) throw new UnauthorizedException('Invalid credentials');
+    const passwordValid = await bcrypt.compare(body.password, user.password);
+    if (!passwordValid) {
+      throw new UnauthorizedException('Invalid credentials');
+    }
 
-    return user;
+    return this.buildAuthResponse(user);
   }
 
-  /**
-   * Login user and return JWT + user info
-   */
-  async login(body: { email: string; password: string }) {
-    const user = await this.validateUser(body.email, body.password);
+  async register(body: RegisterDto) {
+    const user = await this.usersService.createUser(body);
+    return this.buildAuthResponse(user);
+  }
 
-    const payload = { id: user.id, email: user.email, role: user.role };
-    return {
-      access_token: this.jwtService.sign(payload),
-      user: payload,
+  private buildAuthResponse(user: {
+    id: string;
+    email: string;
+    role: string;
+    name: string;
+    phone?: string;
+  }) {
+    const payload = {
+      sub: user.id,
+      id: user.id,
+      email: user.email,
+      role: user.role,
+      name: user.name,
     };
-  }
 
-  /**
-   * Register new user
-   */
-  async register(body: { name: string; email: string; password: string }) {
-    const existing = await this.usersService.findByEmail(body.email);
-    if (existing) throw new BadRequestException('Email already exists');
-
-    const hashedPassword = await bcrypt.hash(body.password, 10);
-
-    const user = await this.usersService.createUser({
-      name: body.name,
-      email: body.email,
-      password: hashedPassword,
-    });
-
-    const payload = { id: user.id, email: user.email, role: user.role };
     return {
       access_token: this.jwtService.sign(payload),
-      user: payload,
+      user: {
+        id: user.id,
+        email: user.email,
+        role: user.role,
+        name: user.name,
+        phone: user.phone,
+      },
     };
   }
 }
